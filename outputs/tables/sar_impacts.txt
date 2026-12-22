@@ -1,0 +1,37 @@
+Impact measures (lag, exact):
+                         Direct     Indirect       Total
+med_income_k dy/dx   0.01806310  0.008839674  0.02690278
+pct_uninsured dy/dx  0.03115227  0.015245219  0.04639749
+pct_65plus dy/dx     0.16423648  0.080373625  0.24461010
+pct_poverty dy/dx    0.11504807  0.056301930  0.17135000
+pct_ba dy/dx        -0.07620779 -0.037294374 -0.11350217
+pct_black dy/dx      0.04156322  0.020340100  0.06190332
+========================================================
+Simulation results ( variance matrix):
+========================================================
+Simulated standard errors
+                         Direct    Indirect       Total
+med_income_k dy/dx  0.001844812 0.001134992 0.002859983
+pct_uninsured dy/dx 0.005832650 0.003145249 0.008854931
+pct_65plus dy/dx    0.005730781 0.005761385 0.009173711
+pct_poverty dy/dx   0.004424247 0.004448039 0.007560871
+pct_ba dy/dx        0.003193450 0.002349058 0.004200887
+pct_black dy/dx     0.001807087 0.001370591 0.002524427
+
+Simulated z-values:
+                        Direct   Indirect      Total
+med_income_k dy/dx    9.802342   7.800835   9.418714
+pct_uninsured dy/dx   5.283960   4.800044   5.185453
+pct_65plus dy/dx     28.652557  13.939815  26.653791
+pct_poverty dy/dx    25.983934  12.646367  22.644329
+pct_ba dy/dx        -23.911044 -15.885353 -27.059603
+pct_black dy/dx      23.012174  14.830805  24.525150
+
+Simulated p-values:
+                    Direct     Indirect   Total     
+med_income_k dy/dx  < 2.22e-16 6.2172e-15 < 2.22e-16
+pct_uninsured dy/dx 1.2642e-07 1.5863e-06 2.1549e-07
+pct_65plus dy/dx    < 2.22e-16 < 2.22e-16 < 2.22e-16
+pct_poverty dy/dx   < 2.22e-16 < 2.22e-16 < 2.22e-16
+pct_ba dy/dx        < 2.22e-16 < 2.22e-16 < 2.22e-16
+pct_black dy/dx     < 2.22e-16 < 2.22e-16 < 2.22e-16

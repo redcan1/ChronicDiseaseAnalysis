@@ -1,0 +1,100 @@
+---
+title: "Spatial Clustering of Diabetes Prevalence in Georgia Census Tracts"
+subtitle: "Moran's I, LISA and Getis-Ord Gi* hot spots, and spatial regression"
+output:
+  word_document:
+    fig_width: 7
+    fig_height: 4
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+suppressMessages({library(tidyverse); library(sf); library(patchwork); library(png); library(grid)})
+mi    <- read_csv("outputs/tables/global_morans_i.csv", show_col_types = FALSE)
+fit   <- read_csv("outputs/tables/model_comparison.csv", show_col_types = FALSE)
+lisa  <- read_csv("outputs/tables/lisa_counts.csv", show_col_types = FALSE) |> deframe()
+gi    <- read_csv("outputs/tables/gi_counts.csv", show_col_types = FALSE) |> deframe()
+ga    <- readRDS("data/ga_clusters.rds") |> st_drop_geometry()
+mods  <- readRDS("data/models.rds")
+n     <- nrow(ga)
+prof  <- ga |> group_by(lisa) |> summarise(diab = mean(diabetes), inc = mean(med_income_k), pov = mean(pct_poverty))
+hh <- prof |> filter(lisa == "High-High"); ll <- prof |> filter(lisa == "Low-Low")
+ols <- fit[1, ]; sar <- fit[2, ]; sem <- fit[3, ]
+fn <- function(x) formatC(x, format = "d", big.mark = ",")
+f1 <- function(x) formatC(x, format = "f", digits = 1, big.mark = ",")
+f2 <- function(x) formatC(x, format = "f", digits = 2)
+f3 <- function(x) formatC(x, format = "f", digits = 3)
+panel <- function(files) {
+  ps <- lapply(files, function(f) wrap_elements(rasterGrob(readPNG(f), interpolate = TRUE)))
+  wrap_plots(ps, nrow = 1)
+}
+```
+
+## Summary
+
+Diabetes prevalence across Georgia's `r fn(n)` census tracts is strongly spatially clustered (Moran's I = `r f2(mi$morans_I)`, p < 0.001). High-High tracts average `r f1(hh$diab)`% diabetes prevalence versus `r f1(ll$diab)`% in Low-Low tracts (statewide mean `r f1(mean(ga$diabetes))`%). A standard OLS model of tract demographics leaves strong spatial autocorrelation in its residuals (Moran's I = `r f2(ols$resid_morans_I)`). A spatial lag model lowers AIC by `r f1(ols$AIC - sar$AIC)` points and cuts residual Moran's I to `r f2(sar$resid_morans_I)`. A spatial error model removes it entirely (`r f2(sem$resid_morans_I)`, p = `r f2(sem$resid_moran_p)`). Ignoring geography would therefore overstate the precision of the OLS estimates.
+
+## Data and methods
+
+**Outcome.** Crude diabetes prevalence among adults, CDC PLACES census-tract release (2023 data year). PLACES values are model-based small-area estimates, not direct counts.
+
+**Predictors.** American Community Survey 5-year estimates (2018-2022), joined to PLACES by tract GEOID: median household income, percent uninsured, percent aged 65+, percent below poverty, percent with a bachelor's degree or higher, and percent Black. After dropping tracts with no population or missing values, `r fn(n)` Georgia tracts remain.
+
+**Spatial statistics.** Neighbors are defined by queen contiguity with row-standardized weights. Global Moran's I tests overall clustering. Local Moran's I (LISA, 999 permutations) and Getis-Ord Gi* identify where clusters are. All local p-values use a Benjamini-Hochberg false discovery rate correction at 0.05.
+
+**Regression.** I fit OLS first and tested its residuals with Moran's I and Lagrange multiplier tests. I then fit a spatial lag model (y = ρWy + Xβ + ε) and a spatial error model (y = Xβ + u, u = λWu + ε) by maximum likelihood, and compared them by AIC and residual autocorrelation.
+
+## Finding 1: Diabetes is concentrated in distinct clusters
+
+```{r fig1, fig.width=7.5, fig.height=4.2, fig.cap="Left: diabetes prevalence by tract. Right: Getis-Ord Gi* hot and cold spots (FDR-adjusted p < 0.05)."}
+panel(c("outputs/maps/01_rate.png", "outputs/maps/03_gi_star.png"))
+```
+
+Global Moran's I is `r f2(mi$morans_I)`, which means tract rates are far more similar to their neighbors' than chance would produce. LISA identifies `r lisa[["High-High"]]` High-High and `r lisa[["Low-Low"]]` Low-Low tracts, with only `r lisa[["High-Low"]] + lisa[["Low-High"]]` spatial outliers. Gi* flags `r gi[["Hot spot"]]` hot-spot and `r gi[["Cold spot"]]` cold-spot tracts.
+
+The clusters follow a clear geography. Hot spots cover large contiguous parts of southwest Georgia and a central and east-central band, and they include the urban cores of Augusta (Richmond Co.), Macon (Bibb), Albany (Dougherty) and Columbus (Muscogee). The largest cold spot is the north Atlanta metro: Fulton, DeKalb and Cobb counties contain 238 of the 268 Low-Low tracts.
+
+High-High tracts differ sharply from Low-Low tracts: average tract median household income of about $`r f1(hh$inc)`k versus $`r f1(ll$inc)`k, and average poverty of `r f1(hh$pov)`% versus `r f1(ll$pov)`%.
+
+```{r fig2, fig.width=4, fig.height=4.2, fig.cap="LISA cluster map (FDR-adjusted p < 0.05)."}
+include_graphics <- knitr::include_graphics
+include_graphics("outputs/maps/02_lisa.png")
+```
+
+## Finding 2: A spatial model fits better, and OLS misses the structure
+
+```{r tab}
+tab <- fit |> transmute(Model = model, AIC = round(AIC, 0),
+                        `Spatial parameter` = ifelse(is.na(spatial_param), "-", f2(spatial_param)),
+                        `Residual Moran's I` = f3(resid_morans_I),
+                        `Residual p` = ifelse(resid_moran_p < 0.001, "<0.001", f3(resid_moran_p)),
+                        `Pseudo-R2` = f3(pseudo_R2))
+knitr::kable(tab, caption = "Model comparison (n = 2,763 tracts).")
+```
+
+OLS explains much of the variation (R² = `r f2(summary(mods$ols)$r.squared)`), but its residuals are still clustered (Moran's I = `r f2(ols$resid_morans_I)`), which violates the independence assumption and makes OLS standard errors too small. The Lagrange multiplier tests agree: both spatial lag and spatial error are significant, and the robust lag statistic (128.2) is larger than the robust error statistic (52.7).
+
+The spatial lag model has the lowest AIC (`r f1(ols$AIC - sar$AIC)` points below OLS) and a spatial parameter ρ = `r f2(sar$spatial_param)`, so a tract's diabetes prevalence depends partly on its neighbors' prevalence beyond its own demographics. The spatial error model (λ = `r f2(sem$spatial_param)`) has a worse AIC but leaves no residual autocorrelation, whereas the lag model leaves a small amount (Moran's I = `r f2(sar$resid_morans_I)`, p = `r f3(sar$resid_moran_p)`). Both spatial models are clear improvements over OLS.
+
+```{r fig3, fig.width=7.5, fig.height=4.2, fig.cap="Residuals from OLS (left) and the spatial lag model (right), on the same color scale."}
+panel(c("outputs/maps/04_resid_ols.png", "outputs/maps/05_resid_spatial.png"))
+```
+
+**Effects.** Coefficients in the lag model are not marginal effects, because a change in one tract also spills over to its neighbors. Direct plus indirect effects of a 10-point increase in each predictor are:
+
+| Predictor (+10 points) | Direct | Indirect (spillover) | Total |
+|---|---|---|---|
+| % aged 65+ | +1.64 | +0.80 | +2.45 |
+| % below poverty | +1.15 | +0.56 | +1.71 |
+| % bachelor's or higher | -0.76 | -0.37 | -1.14 |
+
+Values are percentage points of diabetes prevalence. About one third of each total effect travels through neighboring tracts, which a non-spatial model cannot capture.
+
+## Limitations
+
+- **Income sign.** Median income has a small positive coefficient in all models, which is counterintuitive. It is partly collinear with poverty and education (VIF 3.2), so the income coefficient should not be read on its own. Poverty and education carry the socioeconomic signal here.
+- **Model-based outcome.** PLACES estimates are themselves smoothed using geography and demographics, which likely inflates spatial autocorrelation and the fit of demographic predictors.
+- **Ecological inference.** These are tract-level associations, not individual risk. Percent Black is a compositional control, not a causal factor, and likely stands in for structural factors (access to care, food environment, segregation) not measured here.
+- **Model choice.** Lag and error models each win on one criterion. A spatial Durbin or combined lag-error model is a natural extension. Results also depend on the queen-contiguity weights.
+
+*Data: CDC PLACES (tract, 2023 release); U.S. Census Bureau ACS 5-year 2018-2022. Code: R (sf, tidycensus, spdep, spatialreg, ggplot2).*
